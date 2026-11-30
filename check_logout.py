@@ -2,13 +2,13 @@
 """
 Check whether a session token still works after logout.
 
-ONLY use on apps you own, a local lab (OWASP Juice Shop, DVWA), or
-systems you have written permission to test.
+ONLY use on apps you own, a local test setup, or systems you have
+written permission to test.
 
-Usage (Juice Shop, running locally on port 3000):
+Usage:
   1. Log in through the browser. Copy the token (DevTools > Application >
-     Local Storage > "token", or the "token" cookie).
-  2. python3 check_logout.py --url http://localhost:3000 --token "<TOKEN>"
+     Local Storage, or the session cookie).
+  2. python3 check_logout.py --url http://localhost:3000 --token "<TOKEN>" --path /api/me
      -> expect HTTP 200 (token works while logged in)
   3. Click "Logout" in the browser.
   4. Run the exact same command again.
@@ -28,8 +28,8 @@ def main():
     p = argparse.ArgumentParser(description="Replay a token against a protected endpoint.")
     p.add_argument("--url", required=True, help="Base URL, e.g. http://localhost:3000")
     p.add_argument("--token", required=True, help="Session token / JWT copied before logout")
-    p.add_argument("--path", default="/rest/user/authentication-details",
-                   help="An endpoint that requires login (default works on Juice Shop)")
+    p.add_argument("--path", default="/api/me",
+                   help="An endpoint that requires login (default: /api/me)")
     p.add_argument("--i-own-this", action="store_true",
                    help="Required for any non-local host: confirms you are authorized to test it")
     a = p.parse_args()
