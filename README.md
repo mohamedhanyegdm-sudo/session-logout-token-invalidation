@@ -2,7 +2,7 @@
 
 Notes on a common session management bug: the user clicks "Log out", the browser forgets the token, but the server still accepts it.
 
-This repo has a short write-up, a lab walkthrough using OWASP Juice Shop, and a small script to check for the bug. Only test apps you own, local labs, or systems you have written permission to test.
+I found this while testing a production web application. The program's name and details are withheld under its disclosure rules, so this repo only covers the generic technical issue, how I tested it, and how to fix it. Only test apps you own, local labs, or systems you have written permission to test.
 
 **TL;DR:** logout has to invalidate the session on the server. If a token captured before logout still returns `200` afterwards, whoever holds a copy keeps access. Fix it with server-side revocation and short-lived access tokens.
 
@@ -13,7 +13,6 @@ This repo has a short write-up, a lab walkthrough using OWASP Juice Shop, and a 
 - [Impact](#impact)
 - [Severity](#severity)
 - [Testing it](#testing-it)
-- [Juice Shop walkthrough](#juice-shop-walkthrough)
 - [The script](#the-script)
 - [Fixing it](#fixing-it)
 - [References](#references)
@@ -30,20 +29,7 @@ Plenty of apps only delete the token on the client side. The server never record
 
 ## Flow
 
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant S as Server
-    participant A as Attacker
-    U->>S: Login
-    S-->>U: Session token T
-    A->>A: Gets a copy of T (XSS, shared PC, leaked log)
-    U->>S: Logout
-    Note over S: Vulnerable: T is not revoked
-    A->>S: Request with T
-    S-->>A: 200 OK
-    Note over S: Fixed: T is revoked, same request gets 401
-```
+![Session token still accepted after logout](docs/1-flow.png)
 
 ## Impact
 
@@ -83,27 +69,15 @@ curl -i https://your-test-app.local/api/profile \
 
 Also worth checking: does the logout button call the server at all, does a password change kill old tokens, and how long does the token live.
 
-## Juice Shop walkthrough
-
-[OWASP Juice Shop](https://github.com/juice-shop/juice-shop) is a deliberately vulnerable app that is meant to be attacked locally.
-
-1. Start it: `docker run --rm -p 3000:3000 bkimminich/juice-shop`
-2. Open `http://localhost:3000`, register and log in.
-3. In DevTools, open Application > Local Storage and copy the `token` value.
-4. Run the script while still logged in. You should get `HTTP 200`.
-5. Click Logout in the browser.
-6. Run the same command again.
-
-From reading the Juice Shop source, `server.ts` has no server-side logout route, so logout only clears the token in the browser and the replay should still return `200`. I have not run this end to end yet, so check it on your own machine.
-
-The default endpoint, `/rest/user/authentication-details`, sits behind Juice Shop's `isAuthorized()` middleware. JWTs are a classic cause of this bug: they are stateless, so the server accepts any token with a valid signature and a future expiry unless you add a server-side check.
+JWTs are a classic cause of this bug. They are stateless, so the server accepts any token with a valid signature and a future expiry unless you add a server-side check.
 
 ## The script
 
 `check_logout.py` sends one request with a token you give it and prints the status code. Standard library only, Python 3.
 
 ```bash
-python3 check_logout.py --url http://localhost:3000 --token "<TOKEN>"
+# local test app
+python3 check_logout.py --url http://localhost:3000 --token "<TOKEN>" --path /api/me
 
 # an app you own, not on localhost
 python3 check_logout.py --url https://my-app.example --token "<TOKEN>" \
@@ -138,7 +112,6 @@ Add a test that logs in, logs out, replays the old token and expects `401`.
 - OWASP Session Management Cheat Sheet
 - OWASP ASVS, Session Management chapter
 - CWE-613: Insufficient Session Expiration
-- OWASP Juice Shop
 
 ## License
 
